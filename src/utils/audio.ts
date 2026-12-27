@@ -232,9 +232,13 @@ export function buildInteractionsPayloadPreview(doc: ScriptDocument) {
   const speakerById = new Map(doc.speakers.map((s) => [s.id, s]));
   const activeLines = doc.lines.filter((l) => l.text.trim().length > 0);
   const usedSpeakers = Array.from(
-    new Set(activeLines.map((l) => speakerById.get(l.speakerId)?.name || "Speaker 1"))
+    new Set(
+      activeLines
+        .map((l) => (speakerById.get(l.speakerId)?.name || "").trim())
+        .filter(Boolean)
+    )
   );
-  const isMulti = usedSpeakers.length > 1 || doc.model === "gemini-3.8-flash-tts";
+  const isMulti = usedSpeakers.length >= 2;
   const responseFormat =
     doc.mimeType === "audio/l16"
       ? { type: "audio", mime_type: "audio/l16", sample_rate: doc.sampleRate }
@@ -242,14 +246,14 @@ export function buildInteractionsPayloadPreview(doc: ScriptDocument) {
 
   if (isMulti) {
     const speakersConfig = usedSpeakers.map((name) => {
-      const profile = doc.speakers.find((s) => s.name === name);
+      const profile = doc.speakers.find((s) => s.name.trim() === name);
       return { speaker: name, voice: profile?.voice || "Puck" };
     });
 
     return {
       model: "gemini-3.8-flash-tts",
       input: activeLines.map((l) => {
-        const spk = speakerById.get(l.speakerId)?.name || usedSpeakers[0] || "Speaker 1";
+        const spk = (speakerById.get(l.speakerId)?.name || "").trim() || usedSpeakers[0];
         const meta: Record<string, string> = { type: "speech_metadata", speaker: spk };
         if (l.style.trim()) meta.style = l.style.trim();
         return {
@@ -267,9 +271,12 @@ export function buildInteractionsPayloadPreview(doc: ScriptDocument) {
     };
   }
 
-  const singleVoice = doc.speakers.find((s) => s.name === usedSpeakers[0])?.voice || "Kore";
+  const singleVoice =
+    doc.speakers.find((s) => s.name.trim() === usedSpeakers[0])?.voice ||
+    doc.speakers[0]?.voice ||
+    "Kore";
   return {
-    model: "gemini-3.8-flash-lite-tts",
+    model: doc.model,
     input: activeLines.map((l) => ({
       type: "text",
       text: l.text.trim(),

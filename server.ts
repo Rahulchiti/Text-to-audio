@@ -152,6 +152,12 @@ app.post("/api/tts/generate", async (req, res) => {
       new Set(lines.map((l) => l.speaker).filter(Boolean))
     );
 
+    if (uniqueSpeakersInLines.length > 10) {
+      return res.status(400).json({
+        error: "Multi-speaker TTS supports between 2 and 10 distinct speakers per take. Reduce the number of speakers in the script and try again.",
+      });
+    }
+
     const fallbackVoices = ["Puck", "Kore", "Charon", "Fenrir", "Zephyr"];
     uniqueSpeakersInLines.forEach((name, idx) => {
       if (!speakersMap.has(name)) {
@@ -159,7 +165,7 @@ app.post("/api/tts/generate", async (req, res) => {
       }
     });
 
-    const isMultiSpeaker = uniqueSpeakersInLines.length > 1;
+    const isMultiSpeaker = uniqueSpeakersInLines.length >= 2;
     const effectiveModel = isMultiSpeaker ? "gemini-3.8-flash-tts" : model;
 
     const speakersArray = uniqueSpeakersInLines.map((name) => ({
@@ -171,15 +177,10 @@ app.post("/api/tts/generate", async (req, res) => {
 
     let interactionRequest: Record<string, unknown>;
 
-    if (isMultiSpeaker || effectiveModel === "gemini-3.8-flash-tts") {
-      // Multi-speaker & expressive TTS format via speech_metadata + speech_config.speakers
-      const finalSpeakers =
-        speakersArray.length > 0
-          ? speakersArray
-          : [{ speaker: "Narrator", voice: rawSpeakers[0]?.voice ? sanitizeString(rawSpeakers[0].voice, 60) : "Puck" }];
-
+    if (isMultiSpeaker) {
+      // Multi-speaker TTS requires 2-10 speakers in speech_config.speakers
       const inputBlocks = lines.map((line) => {
-        const speakerName = line.speaker || finalSpeakers[0].speaker;
+        const speakerName = line.speaker || speakersArray[0].speaker;
         const metadata: { type: "speech_metadata"; speaker: string; style?: string } = {
           type: "speech_metadata",
           speaker: speakerName,
@@ -200,14 +201,16 @@ app.post("/api/tts/generate", async (req, res) => {
         response_format: responseFormat,
         generation_config: {
           speech_config: {
-            speakers: finalSpeakers,
+            speakers: speakersArray,
           },
         },
         store: false,
       };
     } else {
-      // Single-speaker fast path with gemini-3.8-flash-lite-tts
-      const selectedVoice = speakersArray[0]?.voice || "Kore";
+      // Single-speaker TTS path (works for both gemini-3.8-flash-tts and gemini-3.8-flash-lite-tts)
+      const selectedVoice =
+        speakersArray[0]?.voice ||
+        (rawSpeakers[0]?.voice ? sanitizeString(rawSpeakers[0].voice, 60) : "Kore");
       const inputBlocks = lines.map((line) => {
         const metadata: { type: "speech_metadata"; style?: string } = {
           type: "speech_metadata",
@@ -223,7 +226,7 @@ app.post("/api/tts/generate", async (req, res) => {
       });
 
       interactionRequest = {
-        model: "gemini-3.8-flash-lite-tts",
+        model: effectiveModel,
         input: inputBlocks,
         response_format: responseFormat,
         generation_config: {

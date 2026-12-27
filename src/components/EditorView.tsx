@@ -699,7 +699,7 @@ export function EditorView({
             </div>
           </div>
 
-          {!isMultiSpeaker && doc.model === "gemini-3.8-flash-lite-tts" && (
+          {!isMultiSpeaker && (
             <div>
               <label
                 htmlFor="tts-lang"
