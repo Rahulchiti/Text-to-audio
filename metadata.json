@@ -1,0 +1,6 @@
+{
+  "name": "Soundscript",
+  "description": "Multi-speaker dialogue and voice studio powered by Gemini 3.8 TTS with per-line style direction, vocal tags, waveform playback, and WAV export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
